@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>БУРМАЛДА КЛИКЕР: РЕЙД ЭДИШН</title>
+<style>
+* { box-sizing: border-box; user-select: none; font-family: sans-serif; }
+body { margin: 0; background: #0f0f13; color: #fff; display: flex; height: 100vh; overflow: hidden; }
+.left { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; background: #181624; border-right: 2px solid #2a273f; }
+.p-stat { font-size: 14px; color: #00e5ff; font-weight: bold; margin-bottom: 6px; background: #0b2a30; padding: 4px 12px; border-radius: 12px; border: 1px solid #00e5ff; }
+.rank { font-size: 15px; color: #ffcc00; font-weight: bold; text-transform: uppercase; margin-bottom: 6px; }
+.money { font-size: 46px; font-weight: 900; color: #00ff88; }
+.sub { font-size: 15px; color: #aaa; margin: 5px 0 15px; }
+#boss-box { width: 320px; background: #2b0f14; border: 2px solid #ff3355; border-radius: 10px; padding: 10px; margin-bottom: 15px; text-align: center; display: none; }
+.hp-bg { width: 100%; height: 16px; background: #111; border-radius: 8px; overflow: hidden; margin: 6px 0; border: 1px solid #555; }
+#hp-bar { width: 100%; height: 100%; background: #ff3355; transition: width 0.1s; }
+#spawn-boss { margin-bottom: 15px; padding: 10px 20px; background: #ff3355; color: #fff; font-weight: 900; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; }
+#btn { width: 210px; height: 210px; border-radius: 50%; border: 6px solid #ffcc00; background: #ff5500 url('lenya.png') center/cover no-repeat; color: #fff; font-size: 19px; font-weight: 900; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 15px; text-shadow: 0 2px 6px #000; }
+#btn:active { transform: scale(0.92); }
+.quote { margin-top: 18px; padding: 10px 18px; background: #1d1b26; border-left: 4px solid #00ff88; max-width: 80%; text-align: center; font-style: italic; font-size: 14px; }
+.right { width: 420px; background: #121118; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.p-box { background: #261d00; border: 2px solid #ffcc00; padding: 12px; border-radius: 10px; text-align: center; }
+#p-btn { width: 100%; padding: 10px; background: #ffcc00; color: #000; font-weight: 900; border: none; border-radius: 6px; cursor: pointer; margin-top: 8px; }
+#p-btn:disabled { background: #333; color: #777; cursor: not-allowed; }
+.item { background: #1e1c29; border: 1px solid #333; padding: 10px 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+.item.off { opacity: 0.4; cursor: not-allowed; }
+.pop { position: absolute; font-weight: 900; font-size: 20px; color: #00ff88; pointer-events: none; animation: up 0.8s forwards; }
+.pop.crit { color: #ffcc00; font-size: 26px; }
+@keyframes up { to { opacity: 0; transform: translateY(-80px); } }
+#bonus { position: absolute; top: 15px; left: 15px; padding: 10px 14px; background: #ffcc00; color: #000; font-weight: 900; border: none; border-radius: 8px; cursor: pointer; display: none; }
+</style>
+</head>
+<body>
+<div class="left" id="l">
+  <button id="bonus">🔥 ПЛАКИ-ПЛАКИ ИЛИ НОРМАЛДАКИ? (+БОНУС)</button>
+  <div class="p-stat" id="p-stat">🍺 Баклашки престижа: 0 (x1.00)</div>
+  <div class="rank" id="r">Ранг: Птенец-нарезчик</div>
+  <div class="money" id="m">0 ₽</div>
+  <div class="sub" id="s">В сек: 0 ₽ | Клик: 1 ₽</div>
+  <button id="spawn-boss" onclick="startBoss()">⚔️ ВЫЗВАТЬ БОССА (Ур. <span id="blvl">1</span>)</button>
+  <div id="boss-box">
+    <b id="bname" style="color:#ff6680">БОСС</b> (<span id="btimer">20.0</span>с)
+    <div class="hp-bg"><div id="hp-bar"></div></div>
+    <small id="bhptext">100 / 100 HP</small>
+  </div>
+  <button id="btn">ЖМИ НА ЛЁНЮ</button>
+  <div class="quote" id="q">Ох, пойдёт щас возня! Жми на босса!</div>
+</div>
+<div class="right">
+  <div class="p-box">
+    <b style="color:#ffcc00">🏆 ПРЕСТИЖ (От 1 000 000 ₽)</b><br>
+    <small>Каждая Золотая Баклашка даёт +25% к доходу навсегда!</small>
+    <button id="p-btn" onclick="doPrestige()" disabled>ПЕРЕРОДИТЬСЯ (+0 🍺)</button>
+  </div>
+  <div id="shop"></div>
+  <button onclick="resetSave()" style="margin-top:10px;padding:8px;background:none;border:1px solid #444;color:#777;cursor:pointer">Сбросить всё</button>
+</div>
+<script>
+var money=0,clickP=1,cps=0,bottles=0,bLvl=1,boss=null;
+var bNames=["Злой Хейтер из Чата","Серная Элементаль","Баклашка на 15 IQ","Прораб без Уровня","Лунный Лорд","Тёмный Друн (Тень)","Абсолютная Бурмалда"];
+var qList=["Шо ты, лысый, плаки-плаки или нормалдаки?","Ты просто босс, ты просто начальник!","Полетела масса!","Тётя Лёня держит весь район!","Двери гнутся от тотального заноса!","Даниил Петрович включил все свои 15 IQ!"];
+var ranks=[[0,"Птенец-нарезчик"],[1000,"Обладатель баклашки (15 IQ)"],[15000,"Бригадир «Двери Гнутся»"],[150000,"Убийца Серной Элементали"],[1500000,"Тётя Лёня (Мама Птица)"],[20000000,"Тёмный Друн"],[250000000,"ГЛАВНЫЙ БОСС И НАЧАЛЬНИК"]];
+var baseUpg=[
+  {n:"Баклашка (1.5л)",d:"+1 за клик",c:15,addC:1,addS:0,cnt:0},
+  {n:"Птенец-нарезчик",d:"+2 ₽/сек",c:50,addC:0,addS:2,cnt:0},
+  {n:"Ключ на 32",d:"+7 за клик",c:220,addC:7,addS:0,cnt:0},
+  {n:"Салатик Бурмалдатик",d:"+22 ₽/сек",c:700,addC:0,addS:22,cnt:0},
+  {n:"Тётя Лёня",d:"+85 ₽/сек",c:2800,addC:0,addS:85,cnt:0},
+  {n:"Лакшери Хамам",d:"+55 за клик",c:9500,addC:55,addS:0,cnt:0},
+  {n:"Бригада «Чо за бизнес»",d:"+380 ₽/сек",c:32000,addC:0,addS:380,cnt:0},
+  {n:"Катализатор Кельвина",d:"+250 за клик",c:110000,addC:250,addS:0,cnt:0},
+  {n:"Посох Тёти Лёни",d:"+1 600 ₽/сек",c:400000,addC:0,addS:1600,cnt:0},
+  {n:"Стрим на 500к онлайна",d:"+7 500 ₽/сек",c:1500000,addC:0,addS:7500,cnt:0},
+  {n:"Двери Гнутся",d:"+2 200 за клик",c:5500000,addC:2200,addS:0,cnt:0},
+  {n:"Лунный Лорд на коленях",d:"+42 000 ₽/сек",c:20000000,addC:0,addS:42000,cnt:0},
+  {n:"Сверхразум Веселкова",d:"+220 000 ₽/сек",c:85000000,addC:0,addS:220000,cnt:0},
+  {n:"ТОТАЛЬНЫЙ ЗАНОС",d:"+1 500 000 ₽/сек",c:400000000,addC:0,addS:1500000,cnt:0}
+];
+var upg=JSON.parse(JSON.stringify(baseUpg));
+var sv=localStorage.getItem("burmaldaBoss");
+if(sv){try{var d=JSON.parse(sv);money=d.m||0;clickP=d.c||1;cps=d.s||0;bottles=d.b||0;bLvl=d.bl||1;for(var i=0;i<upg.length;i++){if(d.u&&d.u[i]){upg[i].c=d.u[i].c;upg[i].cnt=d.u[i].cnt;}}}catch(e){}}
+function getM(){return 1+(bottles*0.25);}
+function getP(){return money>=1000000?Math.floor(Math.sqrt(money/1000000)):0;}
+function startBoss(){
+  if(boss)return;
+  var maxHp=Math.floor(150*Math.pow(2.4,bLvl-1)*getM());
+  var rew=Math.floor(maxHp*1.8);
+  var nm=bNames[(bLvl-1)%bNames.length]+" [Ур."+bLvl+"]";
+  boss={name:nm,hp:maxHp,max:maxHp,rew:rew,time:20};
+  document.getElementById("spawn-boss").style.display="none";
+  document.getElementById("boss-box").style.display="block";
+  document.getElementById("q").innerText="⚔️ РЕЙД ПОШЁЛ! Гаси "+nm+" за 20 секунд!";
+  draw();
+}
+function hitBoss(dmg){
+  if(!boss)return;
+  boss.hp-=dmg;
+  if(boss.hp<=0){
+    money+=boss.rew;
+    document.getElementById("q").innerText="💀 БОСС ПОВЕРЖЕН! Тотальный занос: +"+Math.floor(boss.rew).toLocaleString("ru-RU")+" ₽!";
+    bLvl++; boss=null;
+    document.getElementById("boss-box").style.display="none";
+    document.getElementById("spawn-boss").style.display="inline-block";
+    save();
+  }
+}
+document.getElementById("btn").onclick=function(e){
+  var cr=Math.random()<0.1,g=(cr?clickP*5:clickP)*getM();
+  money+=g; hitBoss(g);
+  var p=document.createElement("div");p.className="pop"+(cr?" crit":"");
+  p.innerText=(cr?"🔥 +":"+")+Math.floor(g).toLocaleString("ru-RU")+(boss?" ⚔️":" ₽");
+  p.style.left=(e.clientX-20)+"px";p.style.top=(e.clientY-20)+"px";
+  document.getElementById("l").appendChild(p);setTimeout(function(){p.remove();},800);
+  if(!boss&&Math.random()<0.15)document.getElementById("q").innerText=qList[Math.floor(Math.random()*qList.length)];
+  draw();
+};
+function buy(i){var u=upg[i];if(money>=u.c){money-=u.c;u.cnt++;clickP+=u.addC;cps+=u.addS;u.c=Math.floor(u.c*1.18);save();draw();}}
+function doPrestige(){var g=getP();if(g>0&&confirm("Сбросить прогресс ради +"+g+" 🍺?")){bottles+=g;money=0;clickP=1;cps=0;bLvl=1;boss=null;document.getElementById("boss-box").style.display="none";document.getElementById("spawn-boss").style.display="inline-block";upg=JSON.parse(JSON.stringify(baseUpg));save();draw();}}
+function draw(){
+  var m=getM();
+  document.getElementById("p-stat").innerText="🍺 Баклашки престижа: "+bottles+" (x"+m.toFixed(2)+")";
+  document.getElementById("m").innerText=Math.floor(money).toLocaleString("ru-RU")+" ₽";
+  document.getElementById("s").innerText="В сек: "+Math.floor(cps*m).toLocaleString("ru-RU")+" ₽ | Клик: "+Math.floor(clickP*m).toLocaleString("ru-RU")+" ₽";
+  document.getElementById("blvl").innerText=bLvl;
+  if(boss){
+    document.getElementById("bname").innerText=boss.name;
+    document.getElementById("btimer").innerText=boss.time.toFixed(1);
+    document.getElementById("hp-bar").style.width=Math.max(0,(boss.hp/boss.max)*100)+"%";
+    document.getElementById("bhptext").innerText=Math.max(0,Math.floor(boss.hp)).toLocaleString("ru-RU")+" / "+boss.max.toLocaleString("ru-RU")+" HP";
+  }
+  var cr=ranks[0][1];for(var j=0;j<ranks.length;j++){if(money>=ranks[j][0])cr=ranks[j][1];}
+  document.getElementById("r").innerText="Ранг: "+cr;
+  var p=getP(),pb=document.getElementById("p-btn");
+  pb.disabled=p<=0;pb.innerText=p>0?"ПЕРЕРОДИТЬСЯ (+"+p+" 🍺)":"НУЖНО 1 000 000 ₽";
+  var h="";
+  for(var i=0;i<upg.length;i++){var u=upg[i];h+='<div class="item '+(money<u.c?'off':'')+'" onclick="buy('+i+')"><div><b>'+u.n+'</b><br><small style="color:#aaa">'+u.d+'</small></div><div style="text-align:right"><b>'+u.cnt+'</b><br><span style="color:#00ff88">'+Math.floor(u.c).toLocaleString("ru-RU")+' ₽</span></div></div>';}
+  document.getElementById("shop").innerHTML=h;
+}
+function save(){localStorage.setItem("burmaldaBoss",JSON.stringify({m:money,c:clickP,s:cps,b:bottles,bl:bLvl,u:upg}));}
+function resetSave(){if(confirm("Удалить всё?")){localStorage.removeItem("burmaldaBoss");location.reload();}}
+var bB=document.getElementById("bonus");
+setInterval(function(){if(bB.style.display!=="block"&&Math.random()<0.35){bB.style.display="block";setTimeout(function(){bB.style.display="none";},7000);}},15000);
+bB.onclick=function(){var rw=Math.max(150,Math.floor(money*0.2)+(cps*getM())*15);money+=rw;bB.style.display="none";save();draw();};
+setInterval(function(){
+  var tick=(cps*getM())/10;
+  if(tick>0){money+=tick;hitBoss(tick);}
+  if(boss){
+    boss.time-=0.1;
+    if(boss.time<=0){
+      document.getElementById("q").innerText="😭 ПЛАКИ-ПЛАКИ! Босс сбежал, качайся сильнее!";
+      boss=null;document.getElementById("boss-box").style.display="none";document.getElementById("spawn-boss").style.display="inline-block";
+    }
+  }
+  draw();
+},100);
+setInterval(save,5000);draw();
+</script>
+</body>
+</html>

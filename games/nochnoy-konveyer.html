@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Ночной конвейер</title>
+<meta name="claude:search" content="Стратегия про автоматизацию и оборону. Днём строишь линию из конвейеров, литейных и зарядных, ночью по лентам едут турели, мины и батарейки, и от разводки зависит, отобьёшься ли от налётчиков. Похоже на Factorio и Mindustry в упрощённом виде.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#161d25;--panel:#26323d;--ink:#e9e4d6;--mute:#9aa7b3;--lamp:#e8c15a;--line:#3b4a58;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 "PT Sans",system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:10px}
+.hud{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-bottom:8px;font-family:"Russo One",Impact,sans-serif}
+.hud span{white-space:nowrap}
+.bar{width:120px;height:12px;background:#0f151b;border:1px solid var(--line);display:inline-block;vertical-align:middle}
+#hpb{height:100%;background:#c4503a;width:100%}
+.dot{display:inline-block;width:10px;height:10px;margin-right:5px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:832/520;border:2px solid var(--line);border-radius:6px;touch-action:none;cursor:crosshair}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tools button{font:inherit;font-weight:700;background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:5px;padding:8px 10px;cursor:pointer}
+.tools button.sel{border-color:var(--lamp)}
+.tools button small{color:var(--lamp);font-weight:400;margin-left:4px}
+.tools button:disabled{opacity:.4;cursor:default}
+#go{background:#7a3a2a}
+.help{color:var(--mute);margin:8px 0 0;font-size:14px}
+</style>
+</head>
+<body><a href="../index.html" style="position:fixed;right:8px;bottom:8px;z-index:9;background:#26323f;color:#e9e4d6;font:13px sans-serif;padding:6px 10px;border:1px solid #4a5a6a;border-radius:4px;text-decoration:none;opacity:.9">← Все игры</a>
+<div class="wrap">
+<div class="hud">
+ <span id="ph"></span>
+ <span>Ядро <i class="bar"><i id="hpb" style="display:block"></i></i></span>
+ <span><i class="dot" style="background:#9aa5ad"></i>Обломки <b id="s-scrap"></b></span>
+ <span><i class="dot" style="background:#e39a3b"></i>Турели <b id="s-turret"></b></span>
+ <span><i class="dot" style="background:#6fd07f"></i>Батарейки <b id="s-battery"></b></span>
+ <span><i class="dot" style="background:#e0523a"></i>Мины <b id="s-mine"></b></span>
+</div>
+<canvas id="c" width="832" height="520" aria-label="Игровое поле"></canvas>
+<div class="tools" id="tools"></div>
+<p class="help" id="hint"></p>
+<p class="help">Клик — поставить, можно вести мышью с зажатой кнопкой. Правая кнопка или R — повернуть. Цифры 1–8 — выбор инструмента. Предмет, которому некуда деться, закупоривает ленту.</p>
+</div>
+<script>
+(function(){
+var COLS=16,ROWS=10,CS=52,W=COLS*CS,H=ROWS*CS,DX=[1,0,-1,0],DY=[0,1,0,-1],TICK=.35,FN="'Russo One',Impact,sans-serif";
+var M={mt:{k:"turret",need:3,t:4,cost:25,col:"#c97a2a",l:"Т"},mb:{k:"battery",need:1,t:2,cost:15,col:"#4a9a5a",l:"Б"},mm:{k:"mine",need:2,t:3,cost:20,col:"#b04030",l:"М"}};
+var D={dt:"turret",db:"battery",dm:"mine"};
+var TOOLS=[["belt","Конвейер",1],["mt","Литейка турелей",25],["mb","Зарядная",15],["mm","Минный цех",20],["dt","Выдача турелей",10],["db","Выдача батареек",10],["dm","Выдача мин",10],["er","Снести",0]];
+var KC={scrap:"#9aa5ad",turret:"#e39a3b",battery:"#6fd07f",mine:"#e0523a"};
+var ARR=["→","↓","←","↑"];
+var $=function(i){return document.getElementById(i)},cv=$("c"),ctx=cv.getContext("2d");
+var g,stock,hp,night,phase,dayT,acc,E,fx,spawnLeft,spawnT,tool="belt",dir=0,hov=null,down=false,tipS="",tipT=0;
+function isCore(x,y){return x>=7&&x<=8&&y>=4&&y<=5}
+function inb(x,y){return x>=0&&y>=0&&x<COLS&&y<ROWS}
+function init(){
+ g=[];for(var y=0;y<ROWS;y++){g.push([]);for(var x=0;x<COLS;x++)g[y].push(isCore(x,y)?{t:"core"}:null)}
+ g[4][0]={t:"src",d:0,c:0};g[5][15]={t:"src",d:2,c:0};
+ for(var i=1;i<=6;i++)g[4][i]={t:"belt",d:0,item:null};
+ stock={scrap:60,turret:2,battery:3,mine:1};hp=30;night=1;phase="day";dayT=75;acc=0;E=[];fx=[];spawnLeft=0;spawnT=0}
+function tip(s){tipS=s;tipT=2.5}
+function canTake(x,y,k){
+ if(!inb(x,y))return false;var c=g[y][x];if(!c)return true;
+ if(c.t==="belt")return !c.item;
+ if(c.t==="core")return true;
+ if(c.t==="mach")return k==="scrap"&&!c.out&&c.prog===0;
+ if(c.t==="tur")return k==="battery"&&c.ch<12;
+ return false}
+function give(x,y,k){
+ var c=g[y][x];
+ if(!c){if(k==="turret")g[y][x]={t:"tur",ch:0,cd:0,ang:0};else if(k==="mine")g[y][x]={t:"mine"};return}
+ if(c.t==="belt")c.item={k:k,mv:1};
+ else if(c.t==="core")stock[k]++;
+ else if(c.t==="mach"){c.in++;if(c.in>=M[c.m].need){c.in=0;c.prog=M[c.m].t}}
+ else if(c.t==="tur")c.ch=Math.min(12,c.ch+6)}
+function tick(){
+ var x,y,c,nx,ny;
+ for(y=0;y<ROWS;y++)for(x=0;x<COLS;x++){c=g[y][x];if(c&&c.item)c.item.mv=0}
+ for(y=0;y<ROWS;y++)for(x=0;x<COLS;x++){c=g[y][x];if(!c)continue;
+  nx=x+DX[c.d||0];ny=y+DY[c.d||0];
+  if(c.t==="src"&&phase==="day"){if(++c.c>=4){if(canTake(nx,ny,"scrap")){give(nx,ny,"scrap");c.c=0}else c.c=3}}
+  else if(c.t==="disp"&&phase==="night"){c.c++;if(c.c>=2&&stock[c.k]>0){if(canTake(nx,ny,c.k)){give(nx,ny,c.k);stock[c.k]--;c.c=0}else c.c=1}}
+  else if(c.t==="mach"){if(c.prog>0&&--c.prog===0)c.out=1;if(c.out){var k=M[c.m].k;if(canTake(nx,ny,k)){give(nx,ny,k);c.out=0}}}}
+ for(var p=0;p<40;p++){var ch=0;
+  for(y=0;y<ROWS;y++)for(x=0;x<COLS;x++){c=g[y][x];
+   if(c&&c.t==="belt"&&c.item&&!c.item.mv){nx=x+DX[c.d];ny=y+DY[c.d];
+    if(canTake(nx,ny,c.item.k)){var kk=c.item.k;c.item=null;give(nx,ny,kk);ch=1}}}
+  if(!ch)break}}
+function startNight(){phase="night";spawnLeft=5+3*night;spawnT=1.5}
+function nightUpdate(dt){
+ spawnT-=dt;
+ if(spawnLeft>0&&spawnT<=0){spawnT=Math.max(.6,1.7-night*.15);spawnLeft--;
+  var s=Math.random()*4|0,ex,ey;
+  if(s<2){ex=s?COLS+.5:-.5;ey=Math.random()*ROWS}else{ey=s>2?ROWS+.5:-.5;ex=Math.random()*COLS}
+  var h=3+(night/2|0);E.push({x:ex,y:ey,hp:h,mx:h,sp:.55+.04*night})}
+ E.forEach(function(e){var dx=8-e.x,dy=5-e.y,d=Math.hypot(dx,dy);if(d>1.4){e.x+=dx/d*e.sp*dt;e.y+=dy/d*e.sp*dt}else hp-=1.2*dt});
+ for(var y=0;y<ROWS;y++)for(var x=0;x<COLS;x++){var c=g[y][x];if(!c)continue;
+  if(c.t==="tur"){c.cd-=dt;var best=null,bd=3.4;
+   E.forEach(function(e){var d=Math.hypot(e.x-x-.5,e.y-y-.5);if(d<bd){bd=d;best=e}});
+   if(best){c.ang=Math.atan2(best.y-y-.5,best.x-x-.5);
+    if(c.ch>0&&c.cd<=0){c.ch--;c.cd=.45;best.hp--;fx.push({k:"b",t:.08,x1:x+.5,y1:y+.5,x2:best.x,y2:best.y})}}}
+  else if(c.t==="mine"){
+   for(var i=0;i<E.length;i++)if(Math.hypot(E[i].x-x-.5,E[i].y-y-.5)<.7){
+    E.forEach(function(e){if(Math.hypot(e.x-x-.5,e.y-y-.5)<1.7)e.hp-=6});
+    fx.push({k:"x",t:.4,x:x+.5,y:y+.5});g[y][x]=null;break}}}
+ var alive=E.filter(function(e){return e.hp>0});stock.scrap+=(E.length-alive.length)*2;E=alive;
+ if(hp<=0){phase="over";return}
+ if(spawnLeft===0&&E.length===0){
+  if(night===7){phase="win";return}
+  night++;phase="day";dayT=75;var b=20+10*night;stock.scrap+=b;hp=Math.min(30,hp+8);tip("Ночь пережита. +"+b+" обломков")}}
+function update(dt){
+ for(var i=fx.length-1;i>=0;i--){fx[i].t-=dt;if(fx[i].t<=0)fx.splice(i,1)}
+ if(tipT>0)tipT-=dt;
+ if(phase!=="day"&&phase!=="night")return;
+ acc+=dt;while(acc>=TICK){acc-=TICK;tick()}
+ if(phase==="day"){dayT-=dt;if(dayT<=0)startNight();return}
+ nightUpdate(dt)}
+function adjCore(x,y){for(var d=0;d<4;d++)if(isCore(x+DX[d],y+DY[d]))return true;return false}
+function refund(c){return c.t==="belt"?1:c.t==="mach"?M[c.m].cost:c.t==="disp"?10:0}
+function place(x,y){
+ if(phase!=="day"&&phase!=="night")return;if(!inb(x,y))return;
+ var c=g[y][x],t=tool;
+ if(t==="er"){if(c&&c.t!=="core"&&c.t!=="src"){stock.scrap+=Math.floor(refund(c)/2);g[y][x]=null}return}
+ if(t==="belt"){if(c&&c.t==="belt"){c.d=dir;return}if(c||stock.scrap<1)return;stock.scrap--;g[y][x]={t:"belt",d:dir,item:null};return}
+ if(c&&c.t!=="belt")return;
+ var cost=M[t]?M[t].cost:10;if(stock.scrap<cost){tip("Не хватает обломков");return}
+ if(M[t]){stock.scrap-=cost;g[y][x]={t:"mach",m:t,d:dir,in:0,prog:0,out:0}}
+ else{
+  if(!adjCore(x,y)){tip("Выдачу ставят вплотную к ядру");return}
+  var dd=dir;if(isCore(x+DX[dd],y+DY[dd])){for(var d=0;d<4;d++)if(isCore(x-DX[d],y-DY[d]))dd=d}
+  stock.scrap-=cost;g[y][x]={t:"disp",k:D[t],d:dd,c:0}}}
+function notch(px,py,d,col){ctx.save();ctx.translate(px+CS/2,py+CS/2);ctx.rotate(d*Math.PI/2);ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(CS/2-2,0);ctx.lineTo(CS/2-12,-8);ctx.lineTo(CS/2-12,8);ctx.fill();ctx.restore()}
+function item(k,cx,cy){ctx.fillStyle=KC[k];
+ if(k==="scrap")ctx.fillRect(cx-7,cy-7,14,14);
+ else if(k==="battery")ctx.fillRect(cx-6,cy-9,12,18);
+ else{ctx.beginPath();ctx.arc(cx,cy,k==="mine"?8:9,0,7);ctx.fill();if(k==="turret")ctx.fillRect(cx,cy-2,12,4)}}
+function draw(){
+ var x,y,c,px,py,fr=Math.min(1,acc/TICK);
+ ctx.fillStyle="#1b242d";ctx.fillRect(0,0,W,H);
+ for(y=0;y<ROWS;y++)for(x=0;x<COLS;x++){px=x*CS;py=y*CS;
+  ctx.fillStyle=(x+y)%2?"#212c36":"#25313c";ctx.fillRect(px,py,CS,CS);
+  c=g[y][x];if(!c||c.t==="core")continue;
+  if(c.t==="belt"){ctx.fillStyle="#394553";ctx.fillRect(px+4,py+4,CS-8,CS-8);
+   ctx.save();ctx.translate(px+CS/2,py+CS/2);ctx.rotate(c.d*Math.PI/2);ctx.strokeStyle="#8091a1";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-7,-9);ctx.lineTo(6,0);ctx.lineTo(-7,9);ctx.stroke();ctx.restore()}
+  else if(c.t==="src"){ctx.fillStyle="#5a4632";ctx.fillRect(px+2,py+2,CS-4,CS-4);ctx.fillStyle="#e9e4d6";ctx.font="11px "+FN;ctx.textAlign="center";ctx.fillText("Свалка",px+CS/2,py+CS/2-4);notch(px,py,c.d,"#e8c15a")}
+  else if(c.t==="mach"){var m=M[c.m];ctx.fillStyle=m.col;ctx.fillRect(px+3,py+3,CS-6,CS-6);ctx.fillStyle="#fff";ctx.font="22px "+FN;ctx.textAlign="center";ctx.fillText(m.l,px+CS/2,py+CS/2+8);
+   if(c.prog>0){ctx.fillStyle="#fff";ctx.fillRect(px+6,py+CS-10,(CS-12)*(1-c.prog/m.t),4)}
+   if(c.out){ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(px+CS-10,py+10,4,0,7);ctx.fill()}
+   notch(px,py,c.d,"#e9e4d6")}
+  else if(c.t==="disp"){ctx.fillStyle="#2f3a46";ctx.fillRect(px+3,py+3,CS-6,CS-6);ctx.strokeStyle=KC[c.k];ctx.lineWidth=3;ctx.strokeRect(px+5,py+5,CS-10,CS-10);item(c.k,px+CS/2,py+CS/2);notch(px,py,c.d,KC[c.k])}
+  else if(c.t==="tur"){ctx.save();ctx.translate(px+CS/2,py+CS/2);ctx.fillStyle="#5b3a1a";ctx.beginPath();ctx.arc(0,0,19,0,7);ctx.fill();ctx.fillStyle="#c97a2a";ctx.beginPath();ctx.arc(0,0,14,0,7);ctx.fill();ctx.rotate(c.ang);ctx.fillStyle="#2a1a0a";ctx.fillRect(0,-3,24,6);ctx.restore();
+   ctx.fillStyle="#6fd07f";for(var q=0;q<c.ch;q++)ctx.fillRect(px+6+q*3.4,py+CS-6,2.4,4)}
+  else if(c.t==="mine"){ctx.fillStyle="#7a2a1a";ctx.beginPath();ctx.arc(px+CS/2,py+CS/2,11,0,7);ctx.fill();ctx.fillStyle=Math.floor(performance.now()/500)%2?"#ff6a4a":"#7a2a1a";ctx.beginPath();ctx.arc(px+CS/2,py+CS/2,4,0,7);ctx.fill()}}
+ ctx.fillStyle="#d7a93f";ctx.fillRect(7*CS+3,4*CS+3,2*CS-6,2*CS-6);ctx.fillStyle="#6b5216";ctx.fillRect(7*CS+12,4*CS+12,2*CS-24,2*CS-24);
+ ctx.fillStyle="#e9e4d6";ctx.font="18px "+FN;ctx.textAlign="center";ctx.fillText("ЯДРО",8*CS,5*CS+6);
+ for(y=0;y<ROWS;y++)for(x=0;x<COLS;x++){c=g[y][x];
+  if(c&&c.t==="belt"&&c.item){var o=c.item.mv?(1-fr)*CS:0;item(c.item.k,x*CS+CS/2-DX[c.d]*o,y*CS+CS/2-DY[c.d]*o)}}
+ if(phase==="night"){ctx.fillStyle="rgba(6,8,30,.3)";ctx.fillRect(0,0,W,H)}
+ E.forEach(function(e){var ex=e.x*CS,ey=e.y*CS;ctx.fillStyle="#9a55c4";ctx.beginPath();ctx.arc(ex,ey,14,0,7);ctx.fill();ctx.fillStyle="#fff";ctx.fillRect(ex-6,ey-4,4,4);ctx.fillRect(ex+2,ey-4,4,4);
+  ctx.fillStyle="#111";ctx.fillRect(ex-14,ey-24,28,4);ctx.fillStyle="#c4503a";ctx.fillRect(ex-14,ey-24,28*e.hp/e.mx,4)});
+ fx.forEach(function(f){
+  if(f.k==="b"){ctx.strokeStyle="#ffe08a";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(f.x1*CS,f.y1*CS);ctx.lineTo(f.x2*CS,f.y2*CS);ctx.stroke()}
+  else{ctx.globalAlpha=f.t/.4;ctx.fillStyle="#ffb04a";ctx.beginPath();ctx.arc(f.x*CS,f.y*CS,(1-f.t/.4)*1.7*CS+10,0,7);ctx.fill();ctx.globalAlpha=1}});
+ if(hov&&inb(hov[0],hov[1])&&(phase==="day"||phase==="night")){ctx.strokeStyle="#e8c15a";ctx.lineWidth=2;ctx.strokeRect(hov[0]*CS+1,hov[1]*CS+1,CS-2,CS-2)}
+ if(tipT>0){ctx.fillStyle="rgba(10,14,18,.8)";ctx.fillRect(W/2-190,10,380,34);ctx.fillStyle="#e8c15a";ctx.font="16px "+FN;ctx.textAlign="center";ctx.fillText(tipS,W/2,33)}
+ if(phase==="over"||phase==="win"){ctx.fillStyle="rgba(10,14,18,.75)";ctx.fillRect(0,0,W,H);ctx.textAlign="center";ctx.fillStyle="#e8c15a";ctx.font="38px "+FN;
+  ctx.fillText(phase==="win"?"Все семь ночей пережиты!":"Ядро разрушено",W/2,H/2-10);ctx.fillStyle="#e9e4d6";ctx.font="18px "+FN;
+  ctx.fillText(phase==="win"?"Линия обороны выстояла.":"Продержался до ночи "+night+".",W/2,H/2+26);ctx.fillText("Нажми, чтобы начать заново",W/2,H/2+60)}}
+var HINT={day:"День: протяни конвейеры от Свалки к цехам, а готовое — в ядро. Выдачу ставь вплотную к ядру: ночью она выпускает предметы на ленту. Лента, которая упирается в пустую клетку, высадит там турель или мину.",night:"Ночь: выдача пускает турели, батарейки и мины по лентам. Турель встаёт в конце ленты, следующие батарейки её заряжают. Налётчики идут к ядру."};
+function hud(){
+ $("ph").textContent=phase==="day"?"День "+night+" из 7, до ночи "+Math.max(0,Math.ceil(dayT))+" с":phase==="night"?"Ночь "+night+" из 7, врагов "+(E.length+spawnLeft):"";
+ $("hpb").style.width=Math.max(0,hp)/30*100+"%";
+ for(var k in stock)$("s-"+k).textContent=stock[k];
+ $("go").disabled=phase!=="day";
+ $("hint").textContent=HINT[phase]||"";
+ $("rot").textContent="Поворот: "+ARR[dir]}
+var tb=$("tools");
+TOOLS.forEach(function(t,i){var b=document.createElement("button");b.id="t-"+t[0];b.innerHTML=(i+1)+" "+t[1]+(t[2]?"<small>"+t[2]+"</small>":"");b.onclick=function(){sel(t[0])};tb.appendChild(b)});
+var rb=document.createElement("button");rb.id="rot";rb.onclick=function(){dir=(dir+1)%4};tb.appendChild(rb);
+var gb=document.createElement("button");gb.id="go";gb.textContent="Начать ночь";gb.onclick=function(){if(phase==="day")startNight()};tb.appendChild(gb);
+function sel(t){tool=t;TOOLS.forEach(function(x){$("t-"+x[0]).classList.toggle("sel",x[0]===t)})}
+function cellOf(e){var r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/r.width*COLS),Math.floor((e.clientY-r.top)/r.height*ROWS)]}
+cv.addEventListener("pointerdown",function(e){if(e.button===2)return;if(phase==="over"||phase==="win"){init();return}down=true;var c=cellOf(e);hov=c;place(c[0],c[1])});
+cv.addEventListener("pointermove",function(e){var c=cellOf(e);hov=c;if(down&&(tool==="belt"||tool==="er"))place(c[0],c[1])});
+addEventListener("pointerup",function(){down=false});
+cv.addEventListener("pointerleave",function(){hov=null});
+cv.addEventListener("contextmenu",function(e){e.preventDefault();dir=(dir+1)%4});
+addEventListener("keydown",function(e){
+ if(e.code==="KeyR")dir=(dir+1)%4;
+ else if(e.code==="KeyN"&&phase==="day")startNight();
+ else if(/^Digit[1-8]$/.test(e.code))sel(TOOLS[+e.code.slice(5)-1][0]);
+ else if((e.code==="Enter"||e.code==="Space")&&(phase==="over"||phase==="win"))init()});
+init();sel("belt");
+var last=performance.now();
+function loop(n){var dt=Math.min(.05,(n-last)/1000);last=n;update(dt);draw();hud();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

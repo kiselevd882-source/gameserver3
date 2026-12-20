@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Двор — кликер</title>
+<meta name="claude:search" content="Юмористический 2D-кликер про дворовых выпивох: кликай по дяде Мише на лавочке, собирай бутылки, покупай улучшения и прячься от участкового. Похож на Cookie Clicker с советским дворовым сеттингом.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#26323f;--bg2:#1c252f;--panel:#33414f;--ink:#efe9da;--mute:#a9b3bd;--lamp:#e8c15a;--brick:#c4503a;--wood:#8a5a2b;--line:#4a5a6a;--ok:#7fbf7a;color-scheme:dark}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#d9d3c4;--bg2:#c9c2b0;--panel:#efe9da;--ink:#2a2620;--mute:#675f52;--lamp:#a87a10;--line:#b3aa96;--ok:#2f7a2b;color-scheme:light}}
+:root[data-theme="dark"]{--bg:#26323f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 "PT Sans",system-ui,sans-serif}
+h1,h2,.num{font-family:"Russo One",Impact,sans-serif;font-weight:400}
+.wrap{max-width:980px;margin:0 auto;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}}
+h1{margin:0 0 4px;font-size:28px}
+.sub{color:var(--mute);margin:0 0 12px}
+.stage{background:linear-gradient(var(--bg2),var(--bg));border:2px solid var(--line);border-radius:6px;padding:12px;text-align:center;position:relative;overflow:hidden;user-select:none}
+.money{font-size:40px;color:var(--lamp)}
+.rate{color:var(--mute);margin-bottom:8px}
+#guy{width:min(340px,90%);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#guy:active .body{transform:scale(.97)}
+.body{transform-origin:50% 90%;transition:transform .06s}
+#guy:focus-visible{outline:3px solid var(--lamp)}
+.pop{position:absolute;pointer-events:none;color:var(--lamp);font-family:"Russo One",sans-serif;animation:up .8s ease-out forwards}
+@keyframes up{to{transform:translateY(-70px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none;opacity:0}}
+.cop{position:absolute;inset:auto 8px 8px 8px;background:var(--brick);color:#fff;border:0;border-radius:4px;padding:12px;font:inherit;font-weight:700;cursor:pointer;display:none}
+.cop.on{display:block}
+.log{min-height:22px;color:var(--mute);margin-top:6px;font-size:14px}
+.panel{background:var(--panel);border:2px solid var(--line);border-radius:6px;padding:12px}
+h2{font-size:18px;margin:0 0 8px}
+.up{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:10px;margin-bottom:8px;font:inherit;cursor:pointer}
+.up:disabled{opacity:.45;cursor:not-allowed}
+.up:not(:disabled):hover{border-color:var(--lamp)}
+.up b{font-size:16px}.up small{color:var(--mute);grid-column:1}
+.up .c{grid-row:1/3;grid-column:2;align-self:center;color:var(--lamp);font-family:"Russo One",sans-serif}
+.up .n{color:var(--ok)}
+.reset{margin-top:8px;background:none;border:1px solid var(--line);color:var(--mute);border-radius:4px;padding:6px 10px;font:inherit;cursor:pointer}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<section>
+  <h1>Двор</h1>
+  <p class="sub">Лавочка, фонарь, дядя Миша. Кликай — собирай на «хлеб».</p>
+  <div class="stage" id="stage">
+    <div class="money num"><span id="m">0</span> ₽</div>
+    <div class="rate"><span id="cps">0</span> ₽/сек · <span id="cpc">1</span> ₽/клик</div>
+    <svg id="guy" viewBox="0 0 340 250" role="button" tabindex="0" aria-label="Кликнуть по дяде Мише">
+      <circle cx="270" cy="38" r="60" fill="#e8c15a" opacity=".12"/>
+      <rect x="262" y="30" width="6" height="170" fill="#4a5a6a"/><rect x="250" y="24" width="30" height="12" fill="#e8c15a"/>
+      <rect y="205" width="340" height="45" fill="#1c252f"/>
+      <rect x="30" y="170" width="220" height="14" fill="#8a5a2b"/><rect x="30" y="148" width="220" height="10" fill="#8a5a2b"/>
+      <rect x="44" y="184" width="10" height="40" fill="#5c3b1a"/><rect x="226" y="184" width="10" height="40" fill="#5c3b1a"/>
+      <g class="body">
+        <rect x="100" y="98" width="70" height="72" rx="10" fill="#6a7a52"/>
+        <rect x="104" y="160" width="26" height="46" fill="#3a4a5a"/><rect x="140" y="160" width="26" height="46" fill="#3a4a5a"/>
+        <circle cx="135" cy="76" r="26" fill="#d9a98a"/>
+        <path d="M107 70q28-44 56 0z" fill="#5a4a3a"/><rect x="104" y="66" width="62" height="10" rx="4" fill="#4a3c2e"/>
+        <circle cx="125" cy="80" r="3" fill="#222"/><circle cx="146" cy="80" r="3" fill="#222"/>
+        <path d="M122 94q13 6 26 0" stroke="#222" stroke-width="3" fill="none"/>
+        <circle cx="152" cy="88" r="5" fill="#c4503a" opacity=".5"/>
+        <path d="M165 112l40-14" stroke="#6a7a52" stroke-width="16" stroke-linecap="round"/>
+        <rect x="200" y="74" width="16" height="42" rx="4" fill="#3d7a4a"/><rect x="204" y="62" width="8" height="14" fill="#3d7a4a"/>
+      </g>
+    </svg>
+    <div class="log" id="log">Дядя Миша ждёт.</div>
+    <button class="cop" id="cop">Участковый! Прячься!</button>
+  </div>
+  <p class="note">Игра — сатира. В жизни от этого лучше держаться подальше.</p>
+</section>
+<section class="panel">
+  <h2>Улучшения</h2>
+  <div id="ups"></div>
+  <button class="reset" id="reset">Сбросить прогресс</button>
+</section>
+</div>
+<script>
+(function(){
+var UPS=[
+ {id:"bottles",t:"Сдавать бутылки",d:"+1 ₽ за клик",base:15,click:1},
+ {id:"unload",t:"Разгрузка вагонов",d:"+5 ₽ за клик",base:150,click:5},
+ {id:"petrovich",t:"Собутыльник Петрович",d:"+1 ₽/сек",base:50,cps:1},
+ {id:"garage",t:"Гараж-бар",d:"+8 ₽/сек",base:500,cps:8},
+ {id:"side",t:"Левый заказ",d:"+25 ₽ за клик",base:1500,click:25},
+ {id:"kiosk",t:"Ларёк у дома",d:"+50 ₽/сек",base:4000,cps:50},
+ {id:"dacha",t:"Дача с огородом",d:"+300 ₽/сек",base:30000,cps:300}
+];
+var S={m:0,own:{}},KEY="dvor-clicker-v1";
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&typeof p.m==="number")S=p}}catch(e){}
+if(!S.own)S.own={};
+var $=function(i){return document.getElementById(i)};
+function cost(u){return Math.ceil(u.base*Math.pow(1.15,S.own[u.id]||0))}
+function perClick(){var c=1;UPS.forEach(function(u){if(u.click)c+=u.click*(S.own[u.id]||0)});return c}
+function perSec(){var c=0;UPS.forEach(function(u){if(u.cps)c+=u.cps*(S.own[u.id]||0)});return c}
+function fmt(n){return n>=1e6?(n/1e6).toFixed(2)+" млн":Math.floor(n).toLocaleString("ru-RU")}
+var box=$("ups");
+UPS.forEach(function(u){
+ var b=document.createElement("button");b.className="up";b.id="u-"+u.id;
+ b.innerHTML='<b>'+u.t+' <span class="n"></span></b><span class="c"></span><small>'+u.d+'</small>';
+ b.onclick=function(){var c=cost(u);if(S.m>=c){S.m-=c;S.own[u.id]=(S.own[u.id]||0)+1;say(u.t+" — куплено.");render()}};
+ box.appendChild(b)});
+function render(){
+ $("m").textContent=fmt(S.m);$("cps").textContent=fmt(perSec());$("cpc").textContent=fmt(perClick());
+ UPS.forEach(function(u){var b=$("u-"+u.id),c=cost(u);b.disabled=S.m<c;
+  b.querySelector(".c").textContent=fmt(c)+" ₽";
+  b.querySelector(".n").textContent=S.own[u.id]?"×"+S.own[u.id]:""})}
+var phr=["Дядя Миша крякнул.","«Ну, за здоровье!»","Из окна кричат: «Тише!»","Кот посмотрел с осуждением.","«Я щас, быстро...»","Бабки у подъезда качают головами."];
+function say(t){$("log").textContent=t}
+function click(e){
+ var g=perClick();S.m+=g;render();
+ var st=$("stage"),r=st.getBoundingClientRect(),x=(e&&e.clientX?e.clientX:r.left+r.width/2)-r.left,y=(e&&e.clientY?e.clientY:r.top+r.height/2)-r.top;
+ var p=document.createElement("div");p.className="pop";p.textContent="+"+fmt(g);p.style.left=x+"px";p.style.top=y+"px";st.appendChild(p);setTimeout(function(){p.remove()},800);
+ if(Math.random()<.08)say(phr[Math.floor(Math.random()*phr.length)])}
+var guy=$("guy");guy.addEventListener("click",click);
+guy.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();click()}});
+var last=Date.now();
+setInterval(function(){var n=Date.now(),d=(n-last)/1000;last=n;S.m+=perSec()*d;render()},200);
+setInterval(function(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},5000);
+var cop=$("cop"),copT;
+function schedule(){setTimeout(function(){cop.classList.add("on");say("Идёт участковый!");
+ copT=setTimeout(function(){cop.classList.remove("on");var l=Math.floor(S.m*.15);S.m-=l;say("Поймали. Штраф: "+fmt(l)+" ₽.");render();schedule()},4000)},45000+Math.random()*45000)}
+cop.onclick=function(){clearTimeout(copT);cop.classList.remove("on");say("Спрятался за гаражами. Пронесло.");schedule()};
+schedule();
+$("reset").onclick=function(){if(this.dataset.s){S={m:0,own:{}};try{localStorage.removeItem(KEY)}catch(e){}this.textContent="Сбросить прогресс";delete this.dataset.s;render()}else{this.dataset.s=1;this.textContent="Нажми ещё раз — точно сбросить?"}};
+render();
+})();
+</script>
+</body>
+</html>

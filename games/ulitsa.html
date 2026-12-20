@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Улица — драки и участковый</title>
+<meta name="claude:search" content="Юмористическая 2D-игра с боковой прокруткой: дядя Миша идёт по ночной улице к магазину, дерётся с местными жителями и прячется от участкового в подъездах, кустах и гаражах. Что-то вроде Streets of Rage с дворовым сеттингом.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1c252f;--panel:#33414f;--ink:#efe9da;--mute:#a9b3bd;--lamp:#e8c15a;--line:#4a5a6a;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 "PT Sans",system-ui,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:960/400;border:2px solid var(--line);border-radius:6px;background:#1c252f;touch-action:none}
+#pad{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+#pad div{display:flex;gap:8px}
+#pad button{min-width:64px;height:60px;padding:0 14px;font:inherit;font-weight:700;font-size:18px;background:var(--panel);color:var(--ink);border:2px solid var(--line);border-radius:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button:active,#pad button.on{border-color:var(--lamp);background:#3d4f60}
+.help{color:var(--mute);font-size:14px;margin:10px 0 0}
+</style>
+</head>
+<body><a href="../index.html" style="position:fixed;right:8px;bottom:8px;z-index:9;background:#26323f;color:#e9e4d6;font:13px sans-serif;padding:6px 10px;border:1px solid #4a5a6a;border-radius:4px;text-decoration:none;opacity:.9">← Все игры</a>
+<div class="wrap">
+<canvas id="c" width="960" height="400" aria-label="Игра: дядя Миша идёт по улице"></canvas>
+<div id="pad">
+ <div><button data-k="left">◀</button><button data-k="right">▶</button></div>
+ <div><button data-k="hide">Спрятаться</button><button data-k="punch">Удар</button></div>
+</div>
+<p class="help">Компьютер: ← → или A D — идти, пробел или J — удар, ↓ или S — спрятаться (рядом с подъездом, кустами или гаражом). Телефон: кнопки внизу.</p>
+</div>
+<script>
+(function(){
+var cv=document.getElementById("c"),ctx=cv.getContext("2d"),W=960,H=400,G=335,L=3800;
+var FONT="'Russo One',Impact,sans-serif";
+var T=[
+ {n:"Бабка",hp:30,sp:55,dmg:6,col:"#7a4f8a",hat:"#d9d3c4",sc:.9,rw:20},
+ {n:"Хулиган",hp:40,sp:105,dmg:8,col:"#b04030",hat:"#2a2a2a",sc:1,rw:35},
+ {n:"Качок",hp:80,sp:70,dmg:14,col:"#3a6a8a",hat:"#222",sc:1.25,rw:70},
+ {n:"Дворник",hp:50,sp:80,dmg:9,col:"#d08a20",hat:"#6a6a2a",sc:1.05,rw:40}];
+var SPOTNAMES=["Подъезд","Кусты","Гараж"],SP=[];
+for(var i=0;450+i*480<L-300;i++)SP.push({x:450+i*480,w:90,t:i%3});
+var BS=[];for(var bx=0;bx<(L+W)*.5+400;){var bw=80+Math.random()*90|0,bh=140+Math.random()*130|0,wn=[];for(var q=0;q<80;q++)wn.push(Math.random()<.35);BS.push({x:bx,w:bw,h:bh,wn:wn});bx+=bw+6}
+var K={left:0,right:0,hide:0,punch:0},MAP={ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",ArrowDown:"down",KeyS:"hide",Space:"punch",KeyJ:"punch",KeyK:"punch"};MAP.ArrowDown="hide";
+var state="start",P,E,pops,cop,money,spawnT,msg,msgT,endT="",endS="";
+function reset(){P={x:60,hp:100,face:1,cd:0,pt:0,hurt:0,hidden:false,noisy:0};E=[];pops=[];cop={on:false,t:9,x:0,dir:-1,sus:0};money=0;spawnT=1.5;msg="";msgT=0;state="play"}
+function pop(x,y,s,c){pops.push({x:x,y:y,t:.8,s:s,c:c||"#e8c15a"})}
+function say(s){msg=s;msgT=2.5}
+function end(t,s,win){state=win?"win":"over";endT=t;endS=s}
+addEventListener("keydown",function(e){var k=MAP[e.code];if(k){K[k]=1;e.preventDefault()}if(state!=="play"&&(e.code==="Enter"||e.code==="Space"))reset()});
+addEventListener("keyup",function(e){var k=MAP[e.code];if(k)K[k]=0});
+cv.addEventListener("pointerdown",function(){if(state!=="play")reset()});
+Array.prototype.forEach.call(document.querySelectorAll("#pad button"),function(b){
+ var k=b.dataset.k;
+ function on(e){e.preventDefault();K[k]=1;b.classList.add("on");if(state!=="play")reset()}
+ function off(e){e.preventDefault();K[k]=0;b.classList.remove("on")}
+ b.addEventListener("pointerdown",on);b.addEventListener("pointerup",off);b.addEventListener("pointercancel",off);b.addEventListener("pointerleave",off);
+ b.addEventListener("contextmenu",function(e){e.preventDefault()})});
+
+function hit(e){
+ var dx=(e.x-P.x)*P.face;
+ if(dx>-10&&dx<62*e.t.sc){e.hp-=12;e.x+=P.face*28;e.fl=.12;pop(e.x,G-90,"БАХ!","#fff")}}
+function update(dt){
+ if(state!=="play")return;
+ P.cd-=dt;P.pt-=dt;P.hurt-=dt;P.noisy-=dt;
+ var near=null;SP.forEach(function(s){if(P.x>s.x&&P.x<s.x+s.w)near=s});
+ P.near=near;P.hidden=!!(K.hide&&near);
+ if(!P.hidden){
+  var d=K.right-K.left;if(d){P.x+=d*190*dt;P.face=d}
+  P.x=Math.max(20,Math.min(L,P.x));
+  if(K.punch&&P.cd<=0){P.cd=.35;P.pt=.15;if(cop.on)P.noisy=1;E.forEach(hit)}
+ }
+ var alive=[];
+ E.forEach(function(e){
+  if(e.hp<=0){money+=e.t.rw;P.hp=Math.min(100,P.hp+5);pop(e.x,G-100,"+"+e.t.rw+" ₽");return}
+  e.fl=(e.fl||0)-dt;e.cd-=dt;var dx=P.x-e.x;e.face=dx>0?1:-1;
+  if(!P.hidden){
+   if(Math.abs(dx)>42*e.t.sc)e.x+=e.face*e.t.sp*dt;
+   else if(e.cd<=0){P.hp-=e.t.dmg;e.cd=1;P.hurt=.2;pop(P.x,G-90,"Ай!","#ff8a7a")}
+  }
+  if(Math.abs(e.x-P.x)<1100)alive.push(e)});
+ E=alive;
+ if(P.hp<=0){end("Тебя отметелили","Бабки, хулиганы и качки взяли верх.");return}
+ spawnT-=dt;
+ if(spawnT<=0&&E.length<4){
+  spawnT=2.2+Math.random()*2.5;
+  var side=Math.random()<.75?1:-1,x=P.x+side*(560+Math.random()*200);
+  if(x>40&&x<L-100){var t=T[Math.random()*T.length|0];E.push({t:t,x:x,hp:t.hp,cd:.6,fl:0,face:-side})}}
+ if(!cop.on){cop.t-=dt;if(cop.t<=0){cop.on=true;cop.dir=P.x+800<L?-1:1;cop.x=P.x-cop.dir*800;say("Участковый на улице!")}}
+ else{
+  cop.x+=cop.dir*85*dt;
+  var cd=(P.x-cop.x)*cop.dir,range=P.noisy>0?430:280;
+  if(cd>0&&cd<range&&!P.hidden)cop.sus+=dt*(P.noisy>0?1.7:.9);else cop.sus-=dt*.5;
+  cop.sus=Math.max(0,Math.min(1,cop.sus));
+  if(cop.sus>=1){end("Поймал участковый","Пятнадцать суток размышлений. Заработано: "+money+" ₽.");return}
+  if(cd<-700){cop.on=false;cop.t=14+Math.random()*12;cop.sus=0}}
+ if(P.x>=L-30){end("Дошёл до магазина!","Заработано по дороге: "+money+" ₽.",true);return}
+ pops.forEach(function(p){p.t-=dt;p.y-=40*dt});pops=pops.filter(function(p){return p.t>0});
+ if(msgT>0)msgT-=dt;
+}
+
+function person(x,y,f,c,h,sc,arm,alpha,flash){
+ ctx.save();ctx.globalAlpha=alpha;ctx.translate(x,y);ctx.scale(sc,sc);
+ var F=flash?"#fff":null;
+ ctx.fillStyle=F||"#2c3744";ctx.fillRect(-10,-12,8,12);ctx.fillRect(2,-12,8,12);
+ ctx.fillStyle=F||c;ctx.fillRect(-12,-38,24,28);
+ ctx.fillStyle=F||"#d9a98a";ctx.beginPath();ctx.arc(0,-48,10,0,7);ctx.fill();
+ ctx.fillStyle=F||h;ctx.fillRect(-11,-60,22,9);
+ ctx.fillStyle="#222";ctx.fillRect(f*4-1,-50,3,3);
+ ctx.fillStyle=F||"#d9a98a";
+ if(arm>0)ctx.fillRect(f>0?8:-38,-34,30,7);else ctx.fillRect(f>0?8:-14,-32,6,14);
+ ctx.restore()}
+
+function draw(){
+ var cam=Math.max(0,Math.min(L+100-W,P?P.x-W/2:0));
+ ctx.fillStyle="#1c252f";ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="rgba(232,193,90,.9)";ctx.beginPath();ctx.arc(820,60,22,0,7);ctx.fill();
+ BS.forEach(function(b){var sx=b.x-cam*.5;if(sx>W||sx+b.w<0)return;
+  ctx.fillStyle="#26323f";ctx.fillRect(sx,G-b.h,b.w,b.h);
+  var cols=Math.floor(b.w/22),rows=Math.floor(b.h/30);
+  for(var r=0;r<rows;r++)for(var c=0;c<cols;c++){ctx.fillStyle=b.wn[r*cols+c]?"#e8c15a":"#1a222b";ctx.fillRect(sx+8+c*22,G-b.h+12+r*30,10,14)}});
+ ctx.fillStyle="#33414f";ctx.fillRect(0,G,W,H-G);
+ ctx.fillStyle="#4a5a6a";ctx.fillRect(0,G,W,4);
+ ctx.fillStyle="#2a3744";for(var m=-(cam%80);m<W;m+=80)ctx.fillRect(m,G+40,40,4);
+ for(var lx=200;lx<L+300;lx+=330){var sx=lx-cam;if(sx<-60||sx>W+60)continue;
+  ctx.fillStyle="rgba(232,193,90,.12)";ctx.beginPath();ctx.arc(sx,G-130,64,0,7);ctx.fill();
+  ctx.fillStyle="#4a5a6a";ctx.fillRect(sx-3,G-130,6,130);ctx.fillStyle="#e8c15a";ctx.fillRect(sx-12,G-138,24,8)}
+ var shx=L-cam;
+ if(shx<W+300){ctx.fillStyle="#8a3a2a";ctx.fillRect(shx,G-150,220,150);ctx.fillStyle="#e8c15a";ctx.fillRect(shx+20,G-120,180,36);ctx.fillStyle="#26323f";ctx.font="24px "+FONT;ctx.textAlign="center";ctx.fillText("МАГАЗИН",shx+110,G-94);ctx.fillStyle="#26323f";ctx.fillRect(shx+90,G-60,40,60)}
+ SP.forEach(function(s){var sx=s.x-cam;if(sx<-120||sx>W+60)return;
+  if(s.t===0){ctx.fillStyle="#3a4654";ctx.fillRect(sx,G-110,s.w,110);ctx.fillStyle="#5c3b1a";ctx.fillRect(sx+22,G-70,46,70);ctx.fillStyle="#e8c15a";ctx.fillRect(sx+36,G-100,18,8)}
+  else if(s.t===1){ctx.fillStyle="#2f5a35";[[10,40,34],[40,48,38],[70,40,32],[28,30,28],[58,32,28]].forEach(function(c){ctx.beginPath();ctx.arc(sx+c[0],G-c[1]+10,c[2]/1,0,7);ctx.fill()})}
+  else{ctx.fillStyle="#5a6a74";ctx.fillRect(sx,G-90,s.w,90);ctx.fillStyle="#46545e";for(var g=0;g<6;g++)ctx.fillRect(sx+6,G-84+g*14,s.w-12,4)}});
+ if(!P)return;
+ E.forEach(function(e){person(e.x-cam,G,e.face||1,e.t.col,e.t.hat,e.t.sc,0,1,e.fl>0);
+  ctx.fillStyle="#222";ctx.fillRect(e.x-cam-20,G-86*e.t.sc,40,5);ctx.fillStyle="#c4503a";ctx.fillRect(e.x-cam-20,G-86*e.t.sc,40*Math.max(0,e.hp)/e.t.hp,5)});
+ if(cop.on){var cx=cop.x-cam;person(cx,G,cop.dir,"#2f4f8a","#1c2a4a",1.1,0,1,false);
+  ctx.fillStyle="rgba(232,193,90,.18)";ctx.beginPath();ctx.moveTo(cx,G-60);ctx.lineTo(cx+cop.dir*(P.noisy>0?430:280),G-20);ctx.lineTo(cx+cop.dir*(P.noisy>0?430:280),G+10);ctx.lineTo(cx,G-40);ctx.fill();
+  ctx.fillStyle="#e8c15a";ctx.font="14px "+FONT;ctx.textAlign="center";ctx.fillText("УЧАСТКОВЫЙ",cx,G-80)}
+ person(P.x-cam,G,P.face,P.hurt>0?"#c4503a":"#6a7a52","#4a3c2e",1,P.pt>0?1:0,P.hidden?.25:1,false);
+ if(P.near&&!P.hidden&&state==="play"){ctx.fillStyle="#efe9da";ctx.font="14px "+FONT;ctx.textAlign="center";ctx.fillText("↓ "+SPOTNAMES[P.near.t]+": спрятаться",P.x-cam,G-95)}
+ pops.forEach(function(p){ctx.globalAlpha=Math.min(1,p.t*2);ctx.fillStyle=p.c;ctx.font="18px "+FONT;ctx.textAlign="center";ctx.fillText(p.s,p.x-cam,p.y);ctx.globalAlpha=1});
+ ctx.textAlign="left";ctx.font="14px "+FONT;
+ ctx.fillStyle="#efe9da";ctx.fillText("Здоровье",14,22);ctx.fillStyle="#1c252f";ctx.fillRect(100,10,160,14);ctx.fillStyle="#7fbf7a";ctx.fillRect(100,10,160*Math.max(0,P.hp)/100,14);
+ ctx.fillStyle="#e8c15a";ctx.font="20px "+FONT;ctx.fillText(money+" ₽",14,52);
+ ctx.font="14px "+FONT;ctx.fillStyle="#efe9da";ctx.textAlign="right";ctx.fillText("Участковый замечает",W-180,22);ctx.fillStyle="#1c252f";ctx.fillRect(W-170,10,156,14);ctx.fillStyle=cop.sus>.6?"#c4503a":"#e8c15a";ctx.fillRect(W-170,10,156*cop.sus,14);
+ ctx.fillStyle="#1c252f";ctx.fillRect(W/2-150,H-14,300,6);ctx.fillStyle="#e8c15a";ctx.fillRect(W/2-150,H-14,300*P.x/L,6);
+ if(msgT>0){ctx.textAlign="center";ctx.fillStyle="#c4503a";ctx.font="22px "+FONT;ctx.fillText(msg,W/2,90)}
+}
+function overlay(t,s,b){ctx.fillStyle="rgba(10,14,18,.72)";ctx.fillRect(0,0,W,H);ctx.textAlign="center";ctx.fillStyle="#e8c15a";ctx.font="38px "+FONT;ctx.fillText(t,W/2,150);ctx.fillStyle="#efe9da";ctx.font="18px 'PT Sans',sans-serif";
+ s.split("\n").forEach(function(l,i){ctx.fillText(l,W/2,192+i*26)});ctx.fillStyle="#e8c15a";ctx.font="18px "+FONT;ctx.fillText(b,W/2,H-60)}
+var last=performance.now();
+function loop(n){var dt=Math.min(.05,(n-last)/1000);last=n;update(dt);draw();
+ if(state==="start")overlay("Улица","Дядя Миша идёт в магазин. По пути местные лезут драться,\nа участковый патрулирует улицу.\nБей тех, кто мешает, и прячись от синей формы.","Нажми, чтобы начать");
+ else if(state==="over")overlay(endT,endS,"Нажми, чтобы сыграть снова");
+ else if(state==="win")overlay(endT,endS,"Нажми, чтобы сыграть снова");
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
